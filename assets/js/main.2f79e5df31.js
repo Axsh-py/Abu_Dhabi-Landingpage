@@ -214,7 +214,7 @@ function updateStickyFit() {
   // in the viewport and clear of the preview ribbon. Sticky only when the whole panel fits.
   const fits = desktop.matches && headerPanel.offsetHeight + 40 <= innerHeight;
   headerPanel.classList.toggle('fits', fits);
-  const ribbon = $('.preview-ribbon')?.offsetHeight || 0;
+  const ribbon = 0;
   const top = fits ? Math.max(ribbon + 16, Math.round((innerHeight - headerPanel.offsetHeight) / 2)) : ribbon + 16;
   shellEl.style.setProperty('--form-top', `${top}px`);
 }
@@ -313,6 +313,59 @@ function markConverted() {
   updateSticky();
 }
 
+/* Static hosting (no server): post the enquiry to an email relay that forwards it to the sales inbox.
+   The thank-you shows only after the relay confirms it accepted the message. */
+const sending = new WeakSet();
+async function sendByEmail(form, data) {
+  if (sending.has(form)) return; // duplicate-submission guard
+  if (data.website) { markConverted(); return; } // honeypot filled: a bot, drop silently
+  const opt = (name) => form.elements[name]?.selectedOptions?.[0]?.textContent.trim() || '';
+  const raw = data.phone.trim();
+  const phone = raw.startsWith('+') ? raw : `${opt('dialCountry').split(' ')[0]} ${raw}`;
+  const body = {
+    _subject: runtime.staticForm.subject,
+    _template: 'table',
+    _captcha: 'false',
+    _honey: '',
+    'Full name': data.fullName.trim(),
+    Email: data.email.trim(),
+    Phone: phone,
+    'Budget (USD)': opt('budget'),
+    'Consent to contact': 'Yes',
+    Form: form.dataset.form === 'h' ? 'Top of page' : 'Bottom of page',
+    Page: location.origin + location.pathname,
+    Source: Object.entries(attribution).map(([k, v]) => `${k}=${v}`).join(', ') || 'direct',
+    'Submitted at': new Date().toISOString(),
+  };
+  sending.add(form);
+  setBusy(form, true);
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 20000);
+  try {
+    const res = await fetch(runtime.staticForm.url, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', accept: 'application/json' },
+      body: JSON.stringify(body),
+      signal: ctrl.signal,
+      credentials: 'omit',
+    });
+    let out = null;
+    try { out = await res.json(); } catch {}
+    if (res.ok && String(out?.success) === 'true') {
+      markConverted();
+      $(`#thanks-${form.dataset.form} h3`).focus();
+      return;
+    }
+    showStatus(form, 'We couldn’t send your request just now. Your details are still here. Please try again, or call us on +971 50 507 4686.');
+  } catch {
+    showStatus(form, 'Connection problem. Your details are still here. Please check your connection and try again.');
+  } finally {
+    clearTimeout(timer);
+    sending.delete(form);
+    setBusy(form, false);
+  }
+}
+
 $$('.lead-form').forEach((form) => {
   let inFlight = false;
   form.dataset.key = newKey();
@@ -345,8 +398,9 @@ $$('.lead-form').forEach((form) => {
       $(`#${FIELD_IDS[first]}-${form.dataset.form}`, form).focus();
       return; // no Lead event on validation failure
     }
+    if (!runtime.endpoint && runtime.staticForm) return sendByEmail(form, data);
     if (!runtime.endpoint) {
-      // Static preview (e.g. GitHub Pages): there is no server, so nothing is stored or sent.
+      // Static preview with no delivery configured: nothing is stored or sent.
       showStatus(form, 'Preview only: this form is not connected yet, so your details were not sent or saved.');
       $('.form-status', form).scrollIntoView({ block: 'center', behavior: reduced.matches ? 'auto' : 'smooth' });
       return;
