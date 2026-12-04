@@ -347,8 +347,9 @@ async function sendByEmail(form, data) {
   try {
     const res = await fetch(runtime.staticForm.url, {
       method: 'POST',
-      headers: { 'content-type': 'application/json', accept: 'application/json' },
-      body: JSON.stringify(body),
+      // Web3Forms rejects CORS preflights, so send FormData (a "simple" request, no preflight).
+      headers: w3 ? { accept: 'application/json' } : { 'content-type': 'application/json', accept: 'application/json' },
+      body: w3 ? Object.entries(body).reduce((fd, [k, v]) => (fd.append(k, v), fd), new FormData()) : JSON.stringify(body),
       signal: ctrl.signal,
       credentials: 'omit',
     });
