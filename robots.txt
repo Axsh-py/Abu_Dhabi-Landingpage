@@ -1,2 +1,4 @@
 User-agent: *
-Disallow: /
+Allow: /
+
+Sitemap: https://abudhabi.savoirproperties.com/sitemap.xml
