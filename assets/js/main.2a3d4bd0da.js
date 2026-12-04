@@ -340,7 +340,10 @@ async function sendByEmail(form, data) {
   sending.add(form);
   setBusy(form, true);
   const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 20000);
+  // The relay can take 30-60 s to answer, so wait up to 90 s and say so after a few seconds.
+  const timer = setTimeout(() => ctrl.abort(), 90000);
+  const label = $('.submit-label', form);
+  const slow = setTimeout(() => { label.textContent = 'Still sending, please wait…'; }, 6000);
   try {
     const res = await fetch(runtime.staticForm.url, {
       method: 'POST',
@@ -357,10 +360,13 @@ async function sendByEmail(form, data) {
       return;
     }
     showStatus(form, 'We couldn’t send your request just now. Your details are still here. Please try again, or call us on +971 50 507 4686.');
-  } catch {
-    showStatus(form, 'Connection problem. Your details are still here. Please check your connection and try again.');
+  } catch (err) {
+    showStatus(form, err?.name === 'AbortError'
+      ? 'This is taking longer than usual, so we couldn’t confirm your request. Please try again, or call us on +971 50 507 4686.'
+      : 'Connection problem. Your details are still here. Please check your connection and try again.');
   } finally {
     clearTimeout(timer);
+    clearTimeout(slow);
     sending.delete(form);
     setBusy(form, false);
   }
