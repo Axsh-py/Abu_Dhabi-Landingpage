@@ -322,11 +322,11 @@ async function sendByEmail(form, data) {
   const opt = (name) => form.elements[name]?.selectedOptions?.[0]?.textContent.trim() || '';
   const raw = data.phone.trim();
   const phone = raw.startsWith('+') ? raw : `${opt('dialCountry').split(' ')[0]} ${raw}`;
+  const w3 = runtime.staticForm.provider === 'web3forms';
   const body = {
-    _subject: runtime.staticForm.subject,
-    _template: 'table',
-    _captcha: 'false',
-    _honey: '',
+    ...(w3
+      ? { access_key: runtime.staticForm.accessKey, subject: runtime.staticForm.subject, from_name: 'Abu Dhabi landing page', botcheck: '' }
+      : { _subject: runtime.staticForm.subject, _template: 'table', _captcha: 'false', _honey: '' }),
     'Full name': data.fullName.trim(),
     Email: data.email.trim(),
     Phone: phone,
